@@ -1,144 +1,257 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
-function isMobile() { 
-  return /Mobi|Android/i.test(navigator.userAgent); 
+function isMobile(){
+return /Mobi|Android/i.test(navigator.userAgent);
 }
 
-// --- IMÁGENES ---
-const backgroundImg = new Image(); backgroundImg.src = "f1.jpg";
-const snoopyImg = new Image(); snoopyImg.src = "i1.png";
-const cherryImg = new Image(); cherryImg.src = "i2.jpeg";
-const strawberryImg = new Image(); strawberryImg.src = "i3.jpeg";
+/* IMAGENES */
 
-// --- VARIABLES ---
-let player, foods, keysPressed, score, misses, lastSpawn;
-let gameStarted = false;
-const maxFoods = 2, maxMisses = 5;
-const foodSpeedBase = 3, foodSpeedMax = 8;
-let foodSpeed = foodSpeedBase;
-let spawnInterval = 1000;
+const backgroundImg = new Image();
+backgroundImg.src="f1.jpg";
 
-function resizeCanvas() {
-  if (isMobile()) {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-  } else {
-    canvas.width = 700;
-    canvas.height = 500;
-  }
+const snoopyImg = new Image();
+snoopyImg.src="i1.png";
+
+const cherryImg = new Image();
+cherryImg.src="i2.jpeg";
+
+const strawberryImg = new Image();
+strawberryImg.src="i3.jpeg";
+
+/* SONIDOS */
+
+const coinSound = new Audio("coin.mp3");
+const lifeSound = new Audio("powerup.wav");
+const failSound = new Audio("fail.wav");
+const gameOverSound = new Audio("gameover.wav");
+const music = new Audio("music.mp3");
+
+music.loop=true;
+music.volume=0.3;
+
+/* VARIABLES */
+
+let player;
+let foods=[];
+let keysPressed={left:false,right:false};
+
+let score=0;
+let misses=0;
+
+let lastSpawn=0;
+
+let gameStarted=false;
+
+const maxMisses=5;
+
+/* CANVAS */
+
+function resizeCanvas(){
+
+if(isMobile()){
+canvas.width=window.innerWidth;
+canvas.height=window.innerHeight;
+}else{
+canvas.width=700;
+canvas.height=500;
 }
 
-function resetGame() {
-  resizeCanvas();
-  const scale = canvas.width / 700;
-  
-  player = { 
-    width: 90 * scale, 
-    height: 90 * scale, 
-    speed: 12 * scale,
-    x: canvas.width / 2 - (45 * scale),
-    y: isMobile() ? canvas.height - 180 : canvas.height - (110 * scale)
-  };
-  foods = [];
-  keysPressed = { left: false, right: false };
-  score = 0;
-  misses = 0;
-  lastSpawn = 0;
 }
 
-// --- CONTROLES ---
-document.addEventListener("keydown", e => {
-  if (e.code === "ArrowLeft") keysPressed.left = true;
-  if (e.code === "ArrowRight") keysPressed.right = true;
+window.addEventListener("resize",resizeCanvas);
+
+/* RESET */
+
+function resetGame(){
+
+resizeCanvas();
+
+player={
+width:90,
+height:90,
+speed:10,
+x:canvas.width/2-45,
+y:canvas.height-110
+};
+
+foods=[];
+score=0;
+misses=0;
+lastSpawn=0;
+
+}
+
+/* CONTROLES PC */
+
+document.addEventListener("keydown",e=>{
+
+if(e.code==="ArrowLeft") keysPressed.left=true;
+if(e.code==="ArrowRight") keysPressed.right=true;
+
 });
-document.addEventListener("keyup", e => {
-  if (e.code === "ArrowLeft") keysPressed.left = false;
-  if (e.code === "ArrowRight") keysPressed.right = false;
+
+document.addEventListener("keyup",e=>{
+
+if(e.code==="ArrowLeft") keysPressed.left=false;
+if(e.code==="ArrowRight") keysPressed.right=false;
+
 });
 
-if (isMobile()) {
-  document.getElementById("mobileControls").style.display = "flex";
-  const setupBtn = (id, key) => {
-    const btn = document.getElementById(id);
-    btn.addEventListener("touchstart", (e) => { e.preventDefault(); keysPressed[key] = true; });
-    btn.addEventListener("touchend", (e) => { e.preventDefault(); keysPressed[key] = false; });
-  };
-  setupBtn("leftBtn", "left");
-  setupBtn("rightBtn", "right");
+/* CONTROLES MOVIL */
+
+if(isMobile()){
+
+document.getElementById("mobileControls").style.display="flex";
+
+const leftBtn=document.getElementById("leftBtn");
+const rightBtn=document.getElementById("rightBtn");
+
+leftBtn.addEventListener("touchstart",()=>keysPressed.left=true);
+leftBtn.addEventListener("touchend",()=>keysPressed.left=false);
+
+rightBtn.addEventListener("touchstart",()=>keysPressed.right=true);
+rightBtn.addEventListener("touchend",()=>keysPressed.right=false);
+
 }
 
-function collide(a, b) {
-  return (a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y);
+/* COLISION */
+
+function collide(a,b){
+
+return(
+a.x < b.x+b.width &&
+a.x+a.width > b.x &&
+a.y < b.y+b.height &&
+a.y+a.height > b.y
+);
+
 }
 
-function gameLoop(timestamp) {
-  if (!gameStarted) return;
+/* LOOP */
 
-  if (keysPressed.left && player.x > 0) player.x -= player.speed;
-  if (keysPressed.right && player.x + player.width < canvas.width) player.x += player.speed;
+function gameLoop(timestamp){
 
-  // Dificultad
-  foodSpeed = Math.min(foodSpeedBase + score * 0.1, foodSpeedMax);
-  let currentSpawnInterval = Math.max(400, 1000 - score * 10);
+if(!gameStarted) return;
 
-  if (timestamp - lastSpawn > currentSpawnInterval && foods.length < maxFoods) {
-    let type = Math.random() < 0.15 ? { img: cherryImg, life: true } : { img: strawberryImg, life: false };
-    let size = 45 * (canvas.width / 700);
-    foods.push({
-      x: Math.random() * (canvas.width - size),
-      y: -size,
-      width: size,
-      height: size,
-      image: type.img,
-      life: type.life
-    });
-    lastSpawn = timestamp;
-  }
+/* movimiento */
 
-  foods.forEach(f => f.y += foodSpeed);
-  foods = foods.filter(f => {
-    if (collide(player, f)) {
-      if (f.life) {
-        misses = Math.max(0, misses - 1);
-      } else {
-        score++;
-      }
-      return false;
-    }
-    if (f.y > canvas.height) {
-      if (!f.life) misses++;
-      return false;
-    }
-    return true;
-  });
-
-  if (misses >= maxMisses) {
-    alert("💔 ¡Juego Terminado! Puntuación: " + score);
-    resetGame();
-  }
-
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(backgroundImg, 0, 0, canvas.width, canvas.height);
-  ctx.drawImage(snoopyImg, player.x, player.y, player.width, player.height);
-  foods.forEach(f => ctx.drawImage(f.image, f.x, f.y, f.width, f.height));
-
-  // UI
-  const scaleUI = canvas.width / 700;
-  ctx.fillStyle = "white";
-  ctx.strokeStyle = "black";
-  ctx.lineWidth = 2;
-  ctx.font = `bold ${24 * scaleUI}px Arial`;
-  ctx.fillText("Puntos: " + score, 20, 40 * scaleUI);
-  ctx.fillText("Vidas: " + (maxMisses - misses), 20, 70 * scaleUI);
-
-  requestAnimationFrame(gameLoop);
+if(keysPressed.left && player.x>0){
+player.x-=player.speed;
 }
 
-document.getElementById("btnStart").addEventListener("click", () => {
-  document.getElementById("intro").style.display = "none";
-  canvas.style.display = "block";
-  resetGame();
-  gameStarted = true;
-  requestAnimationFrame(gameLoop);
+if(keysPressed.right && player.x+player.width<canvas.width){
+player.x+=player.speed;
+}
+
+/* spawn frutas */
+
+if(timestamp-lastSpawn>1000){
+
+let isLife=Math.random()<0.15;
+
+foods.push({
+
+x:Math.random()*(canvas.width-40),
+y:-40,
+width:40,
+height:40,
+life:isLife,
+image:isLife?cherryImg:strawberryImg
+
+});
+
+lastSpawn=timestamp;
+
+}
+
+/* mover frutas */
+
+foods.forEach(f=>f.y+=3);
+
+/* colisiones */
+
+foods=foods.filter(f=>{
+
+if(collide(player,f)){
+
+if(f.life){
+lifeSound.play();
+misses=Math.max(0,misses-1);
+}else{
+coinSound.play();
+score++;
+}
+
+return false;
+
+}
+
+if(f.y>canvas.height){
+
+if(!f.life){
+failSound.play();
+misses++;
+}
+
+return false;
+
+}
+
+return true;
+
+});
+
+/* game over */
+
+if(misses>=maxMisses){
+
+gameOverSound.play();
+
+alert("💔 Juego Terminado\nPuntos: "+score);
+
+resetGame();
+
+}
+
+/* dibujar */
+
+ctx.clearRect(0,0,canvas.width,canvas.height);
+
+ctx.drawImage(backgroundImg,0,0,canvas.width,canvas.height);
+
+ctx.drawImage(snoopyImg,player.x,player.y,player.width,player.height);
+
+foods.forEach(f=>{
+ctx.drawImage(f.image,f.x,f.y,f.width,f.height);
+});
+
+/* UI */
+
+ctx.fillStyle="white";
+ctx.font="24px Arial";
+
+ctx.fillText("Puntos: "+score,20,40);
+ctx.fillText("Vidas: "+(maxMisses-misses),20,70);
+
+requestAnimationFrame(gameLoop);
+
+}
+
+/* START */
+
+document.getElementById("btnStart").addEventListener("click",()=>{
+
+document.getElementById("intro").style.display="none";
+
+canvas.style.display="block";
+
+music.play();
+
+resetGame();
+
+gameStarted=true;
+
+requestAnimationFrame(gameLoop);
+
 });
